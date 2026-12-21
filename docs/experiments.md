@@ -98,3 +98,36 @@ scratchpad, not in `eval/results/`. n = 29, so one question = 0.03 overall, 0.10
 - **Next (one variable each):** (1) weighted fusion (e.g. weight BM25 higher) or a larger
   candidate pool; (2) a cross-encoder reranker over the fused top 20-30; (3) shorten the table
   description line. Do not pick weights by tuning on the whole set; keep the held-out split unused.
+
+## 2026-12-21: cross-encoder reranker on top of hybrid
+
+- **Change (one variable: `retrieve.rerank_model`):** hybrid-rrf first stage returns its top 30;
+  `BAAI/bge-reranker-v2-m3` (fp16, max 1024 tokens per pair) rescores them and the top 10 are kept.
+  Passage text is the same string that was embedded (heading path + text). Config:
+  `configs/hybrid_rerank.yaml`. Run `hybrid-rerank`; dev split, n = 29; uncommitted working tree.
+
+| Recall@k | R@1 | R@3 | R@5 | R@10 | s/query |
+|---|---|---|---|---|---|
+| dense | 0.34 | 0.55 | 0.62 | 0.69 | |
+| bm25 only | 0.48 | 0.62 | 0.76 | 0.76 | |
+| hybrid (RRF) | 0.31 | 0.62 | 0.72 | 0.72 | 0.06 |
+| **hybrid + rerank** | 0.41 | **0.83** | **0.90** | **1.00** | 0.56 |
+
+| R@10 (R@3) by type | hybrid | hybrid + rerank |
+|---|---|---|
+| revenue (10) | 0.80 (0.70) | 1.00 (1.00) |
+| risk (10) | 0.70 (0.50) | 1.00 (0.70) |
+| segment (5) | 0.80 (0.80) | 1.00 (1.00) |
+| compare (4) | 0.50 (0.50) | 1.00 (0.50) |
+
+- **Finding:** every dev question now has its gold passage in the top 10, including the three that
+  dense and hybrid missed (q021 rank 8, q023 rank 5, q025 rank 4). The cross-encoder recovers
+  chunks the first stage ranked low, so the 30-chunk pool already contained them.
+- **R@1 is still only 0.41:** ranks are 1 (12 questions) or 2 (10); 7 more are 3-8. Rank-2 hits are
+  common; not yet checked whether the rank-1 chunk is a near-duplicate (adjacent page, another
+  year's wording) or the gold label points at a narrower page than where the text sits.
+- **Cost:** about 0.56 s per query against 0.06 s (GPU, 30 pairs), plus a ~2 GB model to load.
+- **Caveats:** n = 29, labels unreviewed, compare questions scored against one filter group, and R@10
+  of 1.00 on a small set is likely optimistic. Held-out split has not been used.
+- **Not tested:** whether the gain comes from the reranker alone (rerank on dense-only or BM25-only
+  first stage would show this), or the pool size (30). Each is a separate one-variable run.

@@ -8,7 +8,9 @@ from typing import Any
 from sec_qa.config import RetrieveConfig
 from sec_qa.index.embedder import Embedder
 from sec_qa.index.store import ChunkStore, Filters
+from sec_qa.index.text import embedding_text
 from sec_qa.retrieve.bm25 import BM25Index
+from sec_qa.retrieve.rerank import Scorer, rerank
 
 log = logging.getLogger(__name__)
 
@@ -37,6 +39,8 @@ class Retriever:
         store: ChunkStore,
         embedder: Embedder | None,
         bm25: BM25Index | None,
+        scorer: Scorer | None = None,
+        with_heading_path: bool = True,
     ) -> None:
         if cfg.mode not in MODES:
             raise ValueError(f"retrieve.mode must be one of {MODES}, got {cfg.mode!r}")
@@ -44,22 +48,35 @@ class Retriever:
             raise ValueError(f"mode {cfg.mode!r} needs an embedder")
         if cfg.mode != "dense" and bm25 is None:
             raise ValueError(f"mode {cfg.mode!r} needs a BM25 index")
+        if bool(cfg.rerank_model) != (scorer is not None):
+            raise ValueError("retrieve.rerank_model and the scorer must be given together")
         self.cfg, self.store, self.embedder, self.bm25 = cfg, store, embedder, bm25
+        self.scorer, self.with_heading_path = scorer, with_heading_path
 
     def search(self, question: str, filters: Filters) -> list[dict[str, Any]]:
-        mode, top_k, pool = self.cfg.mode, self.cfg.top_k, self.cfg.candidates
-        if mode == "dense":
-            hits = self._dense(question, filters, top_k)
-        elif mode == "bm25":
-            hits = self.bm25.search(question, filters, top_k)
-        else:
-            hits = reciprocal_rank_fusion(
-                [self._dense(question, filters, pool), self.bm25.search(question, filters, pool)],
-                self.cfg.rrf_k,
-                top_k,
-            )
-        log.info("mode=%s filters=%s chunks=%d", mode, filters, len(hits))
+        # With a reranker the first stage returns a wider list; the reranker cuts it to top_k.
+        wanted = self.cfg.rerank_candidates if self.scorer else self.cfg.top_k
+        hits = self._first_stage(question, filters, wanted)
+        if self.scorer:
+            passages = [embedding_text(h, self.with_heading_path) for h in hits]
+            hits = rerank(question, hits, passages, self.scorer, self.cfg.top_k)
+        log.info(
+            "mode=%s rerank=%s filters=%s chunks=%d",
+            self.cfg.mode, bool(self.scorer), filters, len(hits),
+        )  # fmt: skip
         return hits
+
+    def _first_stage(self, question: str, filters: Filters, top_k: int) -> list[dict[str, Any]]:
+        mode, pool = self.cfg.mode, max(self.cfg.candidates, top_k)
+        if mode == "dense":
+            return self._dense(question, filters, top_k)
+        if mode == "bm25":
+            return self.bm25.search(question, filters, top_k)
+        return reciprocal_rank_fusion(
+            [self._dense(question, filters, pool), self.bm25.search(question, filters, pool)],
+            self.cfg.rrf_k,
+            top_k,
+        )
 
     def _dense(self, question: str, filters: Filters, k: int) -> list[dict[str, Any]]:
         return self.store.query(self.embedder.encode([question])[0], filters, k)

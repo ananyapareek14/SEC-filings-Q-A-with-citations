@@ -59,6 +59,10 @@ class RetrieveConfig:
     top_k: int
     candidates: int
     rrf_k: int
+    rerank_model: str
+    rerank_candidates: int
+    rerank_max_length: int
+    rerank_batch_size: int
 
 
 @dataclass(frozen=True)

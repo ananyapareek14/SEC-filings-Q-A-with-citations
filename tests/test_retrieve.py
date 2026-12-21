@@ -4,6 +4,7 @@ import pytest
 
 from sec_qa.config import RetrieveConfig
 from sec_qa.retrieve.bm25 import BM25Index, matches, tokenize
+from sec_qa.retrieve.rerank import rerank
 from sec_qa.retrieve.search import Retriever, reciprocal_rank_fusion
 
 
@@ -13,6 +14,8 @@ def chunk(cid: str, text: str, ticker: str = "AAPL", year: int = 2025) -> dict:
         "chunk_type": "text", "heading_path": "Item 1A", "text": text,
     }  # fmt: skip
 
+
+RERANK_OFF = dict(rerank_model="", rerank_candidates=30, rerank_max_length=512, rerank_batch_size=8)
 
 CHUNKS = [
     chunk("a", "tariffs on imported components could raise costs"),
@@ -61,8 +64,62 @@ def test_rrf_rewards_agreement_between_rankings() -> None:
 
 
 def test_retriever_validates_its_mode_and_dependencies() -> None:
-    base = dict(top_k=3, candidates=5, rrf_k=60)
+    base = dict(top_k=3, candidates=5, rrf_k=60, **RERANK_OFF)
     with pytest.raises(ValueError):
         Retriever(RetrieveConfig(mode="nope", **base), None, None, None)  # type: ignore[arg-type]
     with pytest.raises(ValueError):
         Retriever(RetrieveConfig(mode="hybrid", **base), None, None, None)  # type: ignore[arg-type]
+
+
+class FakeScorer:
+    """Scores a passage by how many question words it contains."""
+
+    def score(self, question: str, passages: list[str]) -> list[float]:
+        words = set(question.lower().split())
+        return [float(len(words & set(p.lower().split()))) for p in passages]
+
+
+class FakeStore:
+    def __init__(self, hits: list[dict]) -> None:
+        self.hits, self.asked = hits, []
+
+    def query(self, vector, filters, k):  # noqa: ANN001
+        self.asked.append(k)
+        return self.hits[:k]
+
+
+class FakeEmbedder:
+    def encode(self, texts):  # noqa: ANN001
+        return [[0.0]] * len(texts)
+
+
+def test_rerank_reorders_by_score_keeps_top_k_and_records_first_stage_rank() -> None:
+    chunks = [chunk("a", "x"), chunk("b", "x"), chunk("c", "x")]
+    out = rerank("tariffs hurt", chunks, ["none", "tariffs", "tariffs hurt"], FakeScorer(), 2)
+    assert [c["chunk_id"] for c in out] == ["c", "b"]
+    assert [c["first_stage_rank"] for c in out] == [3, 2]
+    assert rerank("q", [], [], FakeScorer(), 5) == []
+    with pytest.raises(ValueError):
+        rerank("q", chunks, ["only one"], FakeScorer(), 2)
+
+
+def test_retriever_fetches_a_wider_first_stage_then_reranks_to_top_k() -> None:
+    hits = [chunk(str(n), "filler") for n in range(10)] + [chunk("hit", "tariffs hurt margins")]
+    store = FakeStore(hits)
+    cfg = RetrieveConfig(
+        mode="dense", top_k=3, candidates=5, rrf_k=60,
+        rerank_model="fake", rerank_candidates=11, rerank_max_length=512, rerank_batch_size=8,
+    )  # fmt: skip
+    retriever = Retriever(cfg, store, FakeEmbedder(), None, FakeScorer(), True)  # type: ignore[arg-type]
+    out = retriever.search("tariffs hurt", {})
+    assert store.asked == [11]
+    assert len(out) == 3 and out[0]["chunk_id"] == "hit"
+
+
+def test_rerank_model_and_scorer_must_be_given_together() -> None:
+    cfg = RetrieveConfig(
+        mode="dense", top_k=3, candidates=5, rrf_k=60,
+        rerank_model="fake", rerank_candidates=11, rerank_max_length=512, rerank_batch_size=8,
+    )  # fmt: skip
+    with pytest.raises(ValueError):
+        Retriever(cfg, FakeStore([]), FakeEmbedder(), None)  # type: ignore[arg-type]

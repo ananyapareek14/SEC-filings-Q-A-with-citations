@@ -15,6 +15,7 @@ from sec_qa.eval.runner import format_summary, run_retrieval_eval
 from sec_qa.index.embedder import SentenceTransformerEmbedder
 from sec_qa.index.store import ChunkStore
 from sec_qa.retrieve.bm25 import BM25Index
+from sec_qa.retrieve.rerank import CrossEncoderScorer
 from sec_qa.retrieve.search import Retriever
 
 
@@ -42,7 +43,13 @@ def main() -> None:
     bm25 = None
     if mode != "dense":
         bm25 = BM25Index(load_chunks(cfg.ingest.data_dir), cfg.index.embed_heading_path)
-    retriever = Retriever(cfg.retrieve, store, embedder, bm25)
+    r = cfg.retrieve
+    scorer = None
+    if r.rerank_model:
+        scorer = CrossEncoderScorer(
+            r.rerank_model, r.rerank_max_length, r.rerank_batch_size, cfg.index.fp16
+        )
+    retriever = Retriever(r, store, embedder, bm25, scorer, cfg.index.embed_heading_path)
     print(format_summary(run_retrieval_eval(cfg, retriever, args.split, args.label)))
 
 
