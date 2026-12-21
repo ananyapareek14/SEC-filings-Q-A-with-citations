@@ -54,11 +54,27 @@ class IndexConfig:
 
 
 @dataclass(frozen=True)
+class RetrieveConfig:
+    top_k: int
+
+
+@dataclass(frozen=True)
+class EvalConfig:
+    ks: list[int]
+    holdout_fraction: float
+    questions: str
+    results_dir: str
+
+
+@dataclass(frozen=True)
 class Config:
     llm: LLMConfig
     ingest: IngestConfig
     chunk: ChunkConfig
     index: IndexConfig
+    retrieve: RetrieveConfig
+    eval: EvalConfig
+    companies: dict[str, str]
 
 
 def load_config(path: Path = DEFAULT_CONFIG) -> Config:
@@ -68,6 +84,9 @@ def load_config(path: Path = DEFAULT_CONFIG) -> Config:
         ingest=IngestConfig(**raw["ingest"]),
         chunk=ChunkConfig(**raw["chunk"]),
         index=IndexConfig(**raw["index"]),
+        retrieve=RetrieveConfig(**raw["retrieve"]),
+        eval=EvalConfig(**raw["eval"]),
+        companies=raw["companies"],
     )
 
 

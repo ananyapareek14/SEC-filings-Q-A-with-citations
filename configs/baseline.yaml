@@ -30,3 +30,17 @@ index:
   index_dir: data/index
   collection: sec_chunks
   embed_heading_path: true     # prepend the heading path to the embedded text (experiment variable)
+
+companies:                     # question text / eval record name -> ticker (used for filters)
+  "Apple Inc.": AAPL
+  "MICROSOFT CORP": MSFT
+  "NVIDIA CORP": NVDA
+
+retrieve:
+  top_k: 10                    # chunks fetched per query; must be >= the largest eval k
+
+eval:
+  ks: [1, 3, 5, 10]
+  holdout_fraction: 0.2        # held-out questions are only scored with --split heldout
+  questions: eval/questions.jsonl
+  results_dir: eval/results
