@@ -131,3 +131,49 @@ scratchpad, not in `eval/results/`. n = 29, so one question = 0.03 overall, 0.10
   of 1.00 on a small set is likely optimistic. Held-out split has not been used.
 - **Not tested:** whether the gain comes from the reranker alone (rerank on dense-only or BM25-only
   first stage would show this), or the pool size (30). Each is a separate one-variable run.
+
+### Follow-up: why is hybrid+rerank R@1 only 0.41? (2026-12-21)
+
+- Looked at the 17 dev questions whose first gold hit is not rank 1. In 14 the rank-1 chunk is in a
+  different section from the gold label (typically Item 7 MD&A vs Item 8 statements; 10-Q
+  Part I Item 1 vs Item 2); in 3 it is the same section.
+- **For the 11 with a figure in the gold answer, the rank-1 chunk contains the figure in 8** (q043's
+  only missing number is the derived difference). The same fact is stated in two places and each
+  gold record names one of them, so R@1 counts a valid answer as a miss.
+- **Genuine misses:** q005, q032, q035 (figure absent from rank 1). The 6 qualitative cases (q018, q019,
+  q021, q023, q025, q027) need a read by hand; e.g. q019's rank-1 chunk is a Cover chunk.
+- **Implication:** R@1 and R@3 are understated by single-location labels, so R@10 is the more
+  trustworthy number for now. Proposed fix (needs user approval, labels are theirs to review): add
+  the second valid location to `gold_chunks` where it holds the same figure. `gold_chunks` is already
+  a list, so no schema change.
+
+## 2026-12-21: label review applied; all four runs re-scored
+
+- **Label changes (user-approved):** a second valid `gold_chunks` location added for q001, q010, q012,
+  q017, q022, q038, q043, q044 (same figure stated in MD&A and in the statements), q018 (Item 1A p.7 holds
+  the "business interruption would exacerbate" point used in the gold answer) and q023 (Item 7 p.41
+  repeats the 22% / 14% customer concentration). No gold answer text changed. The 7 unanswerable
+  questions were checked against the full corpus and hold up (q048 is the closest: only *Microsoft
+  Cloud* is given in dollars, never Azure alone). Nine of ten risk gold answers were checked against
+  the full cited text; q018 was the only one that relied on a second page.
+- **Method:** retrieval does not depend on labels, so the saved top-10 lists of the four dev runs were
+  re-scored against the new labels. Under the old labels the re-scoring reproduces every stored rank,
+  so nothing else changed.
+
+| Recall@k, dev n = 29 | R@1 | R@3 | R@5 | R@10 |
+|---|---|---|---|---|
+| dense | 0.45 | 0.66 | 0.72 | 0.79 |
+| bm25 only | 0.55 | 0.72 | 0.86 | 0.86 |
+| hybrid (RRF) | 0.48 | 0.79 | 0.86 | 0.90 |
+| **hybrid + rerank** | **0.76** | **0.93** | **0.97** | **1.00** |
+
+- **The ordering of methods is unchanged; the gaps are clearer.** Hybrid now beats BM25-only from R@3
+  upward, and the reranker leads everywhere. R@1 for hybrid + rerank rose from 0.41 to 0.76, confirming
+  that most of the earlier "second place" results were label gaps and not retrieval errors.
+- **Genuine retrieval misses remaining (reranker):** q019 (rank 1 is a Cover chunk that only lists tariffs
+  as an example), q021 (an Item 8 receivables note), q025 (Item 7 overview, not the Item 1A competition
+  risk), q027 (a table chunk about inventory provisions), plus q005, q032, q035 where the figure is absent
+  from rank 1.
+- **Caveat:** labels were adjusted after seeing retrieval output, which can favour the methods that were
+  already ranking those chunks first. All methods were re-scored with the same labels, but treat absolute
+  numbers as provisional; the held-out split has not been used.
