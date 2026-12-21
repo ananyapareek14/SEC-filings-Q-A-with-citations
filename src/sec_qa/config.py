@@ -1,0 +1,66 @@
+"""Configuration from YAML, secrets from environment variables (or .env)."""
+
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass
+from pathlib import Path
+
+import yaml
+from dotenv import load_dotenv
+
+ROOT = Path(__file__).resolve().parents[2]
+DEFAULT_CONFIG = ROOT / "configs" / "baseline.yaml"
+
+
+@dataclass(frozen=True)
+class LLMConfig:
+    answer_model: str
+    dev_model: str
+    judge_model: str
+    temperature: float
+
+
+@dataclass(frozen=True)
+class IngestConfig:
+    data_dir: str
+    forms: list[str]
+    requests_per_second: float
+    timeout_seconds: float
+    max_retries: int
+    backoff_seconds: float
+
+
+@dataclass(frozen=True)
+class ChunkConfig:
+    tokenizer: str
+    max_tokens: int
+    overlap_tokens: int
+    min_tokens: int
+    caption_tokens: int
+    one_heading_sections: list[str]
+    skip_sections: list[str]
+
+
+@dataclass(frozen=True)
+class Config:
+    llm: LLMConfig
+    ingest: IngestConfig
+    chunk: ChunkConfig
+
+
+def load_config(path: Path = DEFAULT_CONFIG) -> Config:
+    raw = yaml.safe_load(path.read_text(encoding="utf-8"))
+    return Config(
+        llm=LLMConfig(**raw["llm"]),
+        ingest=IngestConfig(**raw["ingest"]),
+        chunk=ChunkConfig(**raw["chunk"]),
+    )
+
+
+def require_env(name: str) -> str:
+    load_dotenv(ROOT / ".env")
+    value = os.environ.get(name, "").strip()
+    if not value:
+        raise RuntimeError(f"{name} is not set. Add it to {ROOT / '.env'} (see .env.example).")
+    return value

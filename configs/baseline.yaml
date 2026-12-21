@@ -1,0 +1,23 @@
+# Sections for later stages are added with the stage that reads them.
+llm:
+  answer_model: gemini-3.8-flash
+  dev_model: gemini-3.5-flash-lite
+  judge_model: gemini-3.5-flash-lite
+  temperature: 0.0
+
+ingest:
+  data_dir: data/raw
+  forms: ["10-K", "10-Q"]      # exact matches only, so 10-K/A and 10-Q/A are ignored
+  requests_per_second: 5       # EDGAR allows fewer than 10
+  timeout_seconds: 30
+  max_retries: 4
+  backoff_seconds: 2.0
+
+chunk:
+  tokenizer: BAAI/bge-m3       # count tokens the way the embedding model will
+  max_tokens: 700
+  overlap_tokens: 70           # repeated between pieces of the same heading group
+  min_tokens: 150              # smaller heading groups are merged with a neighbour
+  caption_tokens: 100          # table chunks keep this much of the prose above them
+  one_heading_sections: ["Item 1A", "Part II, Item 1A"]   # never merged: one risk per chunk
+  skip_sections: ["Signatures"]

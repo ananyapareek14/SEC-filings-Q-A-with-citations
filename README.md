@@ -1,0 +1,31 @@
+# SEC Filings Q&A with Citations
+
+Answers questions about 10-K and 10-Q filings and cites the filing, section and page.
+See `CLAUDE.md` for the rules and design.
+
+## Setup
+
+```bash
+python -m venv .venv && .venv/Scripts/activate
+pip install torch --index-url https://download.pytorch.org/whl/cu126   # NVIDIA GPU
+pip install -e ".[dev]"
+cp .env.example .env        # then fill in SEC_USER_AGENT and GEMINI_API_KEY
+```
+
+## Pipeline so far
+
+```bash
+python -m sec_qa.ingest --tickers AAPL MSFT NVDA --years 2024-2026
+python -m sec_qa.parse --all
+python -m sec_qa.chunk --all     # data/chunks/, settings under `chunk` in configs/
+pytest -q
+```
+
+## Decisions that affect citations
+
+- **Amendments** (10-K/A, 10-Q/A) are ignored. The original filing is used.
+- **Fiscal year and period** come from the filing's own XBRL tags.
+- **Pages** are split at `<hr>` page breaks. The printed footer number is cited when there is one.
+- **NVIDIA's 10-K** prints its financial statements under Item 15, with Item 8 only pointing there.
+  They are labelled Item 8, from the auditor's report up to the Exhibit Index.
+- **Units** stated once above several tables apply to each table that follows, until prose intervenes.
