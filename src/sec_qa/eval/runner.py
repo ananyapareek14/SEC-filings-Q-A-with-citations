@@ -11,9 +11,8 @@ from typing import Any
 
 from sec_qa.config import ROOT, Config
 from sec_qa.eval.metrics import first_hit_rank, is_holdout, recall_at_k
-from sec_qa.index.embedder import Embedder
-from sec_qa.index.store import ChunkStore
-from sec_qa.retrieve.dense import dense_search, filters_from_record
+from sec_qa.retrieve.filters import filters_from_record
+from sec_qa.retrieve.search import Retriever
 
 
 def git_state() -> dict[str, Any]:
@@ -32,9 +31,7 @@ def select_questions(records: list[dict], split: str, holdout_fraction: float) -
     return [r for r in records if held[r["id"]] == (split == "heldout")]
 
 
-def run_retrieval_eval(
-    cfg: Config, embedder: Embedder, store: ChunkStore, split: str, label: str
-) -> dict[str, Any]:
+def run_retrieval_eval(cfg: Config, retriever: Retriever, split: str, label: str) -> dict[str, Any]:
     records = [
         json.loads(line)
         for line in (ROOT / cfg.eval.questions).read_text(encoding="utf-8").splitlines()
@@ -51,7 +48,7 @@ def run_retrieval_eval(
         if filters is None:
             skipped["needs_several_filter_groups"] += 1
             continue
-        hits = dense_search(rec["question"], filters, store, embedder, cfg.retrieve.top_k)
+        hits = retriever.search(rec["question"], filters)
         per_question.append(
             {
                 "id": rec["id"],

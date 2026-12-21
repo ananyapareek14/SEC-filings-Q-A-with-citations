@@ -63,3 +63,38 @@ scratchpad, not in `eval/results/`. n = 29, so one question = 0.03 overall, 0.10
 - **Tables are needed for numbers:** revenue falls 1.00 -> 0.60 without them. A blanket exclusion
   is wrong; any fix has to keep tables for figure questions.
 - Two revenue questions (q016 employees, q017 purchase price) are prose-based and rank 1 text-only.
+
+## 2026-12-21: BM25 and hybrid (reciprocal rank fusion) vs dense
+
+- **Change (one variable: `retrieve.mode`):** dense -> bm25 -> hybrid. BM25 is a small in-repo
+  implementation (k1 1.5, b 0.75, IDF over the whole corpus, scored on the filtered subset only).
+  Hybrid fuses the top 50 of each with RRF (k = 60). Same index, filters, chunks and dev split.
+- **Runs:** `dense-baseline`, `bm25-only`, `hybrid-rrf` in `eval/results/` (all run with an
+  uncommitted working tree). Dev split, n = 29.
+
+| Recall@k | R@1 | R@3 | R@5 | R@10 |
+|---|---|---|---|---|
+| dense | 0.34 | 0.55 | 0.62 | 0.69 |
+| bm25 only | **0.48** | 0.62 | **0.76** | **0.76** |
+| hybrid (RRF) | 0.31 | 0.62 | 0.72 | 0.72 |
+
+| R@10 by type | dense | bm25 | hybrid |
+|---|---|---|---|
+| risk (10) | 0.40 | **1.00** | 0.70 |
+| revenue (10) | **1.00** | 0.60 | 0.80 |
+| segment (5) | 0.80 | 0.80 | 0.80 |
+| compare (4) | 0.50 | 0.50 | 0.50 |
+
+- **Finding 1: the two retrievers are complementary.** BM25 finds all 10 risk questions in the top
+  10 (exact terms: H20, tariffs, Digital Markets Act); dense is better on revenue figure questions
+  (BM25 misses q008, q010, q012, q014 entirely).
+- **Finding 2: plain RRF did not capture both.** Hybrid is a compromise: better than dense on
+  recall@10 (+0.03) but below BM25 alone, and its R@1 (0.31) is the lowest. Three risk questions
+  that BM25 ranks 1st, 5th and 1st (q021, q023, q025) fall out of the hybrid top 10. A chunk
+  that only one retriever ranks highly scores less than chunks both rank moderately.
+- **Caveat:** n = 29; one question is 0.03 overall and 0.10 within a type. Differences of one or
+  two questions (dense vs hybrid) are not evidence. The BM25 risk result (10/10) is the one clear
+  signal. Gold labels are still unreviewed.
+- **Next (one variable each):** (1) weighted fusion (e.g. weight BM25 higher) or a larger
+  candidate pool; (2) a cross-encoder reranker over the fused top 20-30; (3) shorten the table
+  description line. Do not pick weights by tuning on the whole set; keep the held-out split unused.

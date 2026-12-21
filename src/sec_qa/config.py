@@ -55,7 +55,10 @@ class IndexConfig:
 
 @dataclass(frozen=True)
 class RetrieveConfig:
+    mode: str
     top_k: int
+    candidates: int
+    rrf_k: int
 
 
 @dataclass(frozen=True)

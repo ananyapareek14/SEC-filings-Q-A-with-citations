@@ -4,7 +4,7 @@ import pytest
 
 from sec_qa.eval.metrics import first_hit_rank, is_gold_hit, is_holdout, recall_at_k
 from sec_qa.eval.runner import select_questions
-from sec_qa.retrieve.dense import filters_from_record
+from sec_qa.retrieve.filters import filters_from_record
 
 GOLD = [{"accession": "A-1", "section": "Item 7", "page": 24}]
 

@@ -6,6 +6,7 @@ Defaults to the dev split. The held-out split is for final reporting only (--spl
 from __future__ import annotations
 
 import argparse
+import json
 import logging
 from pathlib import Path
 
@@ -13,6 +14,17 @@ from sec_qa.config import DEFAULT_CONFIG, ROOT, load_config
 from sec_qa.eval.runner import format_summary, run_retrieval_eval
 from sec_qa.index.embedder import SentenceTransformerEmbedder
 from sec_qa.index.store import ChunkStore
+from sec_qa.retrieve.bm25 import BM25Index
+from sec_qa.retrieve.search import Retriever
+
+
+def load_chunks(data_dir: str) -> list[dict]:
+    chunk_dir = (ROOT / data_dir).parent / "chunks"
+    return [
+        json.loads(line)
+        for path in sorted(chunk_dir.glob("*.jsonl"))
+        for line in path.read_text(encoding="utf-8").splitlines()
+    ]
 
 
 def main() -> None:
@@ -24,11 +36,14 @@ def main() -> None:
 
     logging.basicConfig(level=logging.WARNING)
     cfg = load_config(args.config)
+    mode = cfg.retrieve.mode
     store = ChunkStore(ROOT / cfg.index.index_dir, cfg.index.collection)
-    result = run_retrieval_eval(
-        cfg, SentenceTransformerEmbedder(cfg.index), store, args.split, args.label
-    )
-    print(format_summary(result))
+    embedder = SentenceTransformerEmbedder(cfg.index) if mode != "bm25" else None
+    bm25 = None
+    if mode != "dense":
+        bm25 = BM25Index(load_chunks(cfg.ingest.data_dir), cfg.index.embed_heading_path)
+    retriever = Retriever(cfg.retrieve, store, embedder, bm25)
+    print(format_summary(run_retrieval_eval(cfg, retriever, args.split, args.label)))
 
 
 if __name__ == "__main__":
