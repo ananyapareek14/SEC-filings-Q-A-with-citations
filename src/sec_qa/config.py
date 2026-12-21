@@ -43,10 +43,22 @@ class ChunkConfig:
 
 
 @dataclass(frozen=True)
+class IndexConfig:
+    embedding_model: str
+    max_seq_length: int
+    batch_size: int
+    fp16: bool
+    index_dir: str
+    collection: str
+    embed_heading_path: bool
+
+
+@dataclass(frozen=True)
 class Config:
     llm: LLMConfig
     ingest: IngestConfig
     chunk: ChunkConfig
+    index: IndexConfig
 
 
 def load_config(path: Path = DEFAULT_CONFIG) -> Config:
@@ -55,6 +67,7 @@ def load_config(path: Path = DEFAULT_CONFIG) -> Config:
         llm=LLMConfig(**raw["llm"]),
         ingest=IngestConfig(**raw["ingest"]),
         chunk=ChunkConfig(**raw["chunk"]),
+        index=IndexConfig(**raw["index"]),
     )
 
 

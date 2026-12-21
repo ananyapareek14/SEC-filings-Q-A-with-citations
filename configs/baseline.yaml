@@ -21,3 +21,12 @@ chunk:
   caption_tokens: 100          # table chunks keep this much of the prose above them
   one_heading_sections: ["Item 1A", "Part II, Item 1A"]   # never merged: one risk per chunk
   skip_sections: ["Signatures"]
+
+index:
+  embedding_model: BAAI/bge-m3
+  max_seq_length: 1024         # chunks are <= 700 tokens, so nothing is truncated
+  batch_size: 32
+  fp16: true                   # half precision on GPU; ignored on CPU
+  index_dir: data/index
+  collection: sec_chunks
+  embed_heading_path: true     # prepend the heading path to the embedded text (experiment variable)

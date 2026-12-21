@@ -9,12 +9,14 @@ description = "Q&A over SEC 10-K and 10-Q filings with citations"
 requires-python = ">=3.11"
 dependencies = [
     "beautifulsoup4",
+    "chromadb",
     "google-genai>=3,<4",
     "httpx",
     "lxml",
     "numpy",
     "python-dotenv",
     "pyyaml",
+    "sentence-transformers",
     "tokenizers",
 ]
 
