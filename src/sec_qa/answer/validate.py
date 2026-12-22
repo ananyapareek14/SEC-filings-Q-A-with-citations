@@ -13,12 +13,55 @@ from sec_qa.answer.prompt import passage
 NUMBER = re.compile(r"(?<![\w.,])(?<!\w-)\d+(?:,\d{3})*(?:\.\d+)?(?!\w|-[A-Za-z]|,\d)")
 
 
+# The scale word written straight after a number, as in "$19.1 billion".
+SCALE = re.compile(r"\s*(thousand|million|billion)s?\b", re.IGNORECASE)
+
+
 def numbers(text: str) -> set[str]:
     return {match.replace(",", "") for match in NUMBER.findall(text)}
 
 
+def figures(text: str) -> list[tuple[str, str | None, bool]]:
+    """(value, scale word after it or None, whether a dollar sign precedes it) for each number."""
+    found = []
+    for match in NUMBER.finditer(text):
+        scale = SCALE.match(text, match.end())
+        dollars = text[: match.start()].rstrip(" (").endswith("$")
+        unit = scale.group(1).lower() if scale else None
+        found.append((match.group().replace(",", ""), unit, dollars))
+    return found
+
+
+def declares(text: str, unit: str) -> bool:
+    """Whether a passage states a scale for its tables, e.g. "(in millions)"."""
+    return re.search(rf"\bin\s+{unit}s\b", text, re.IGNORECASE) is not None
+
+
+def states_unit(text: str, value: str, unit: str) -> bool:
+    """The passage writes `value unit`, or lists `value` bare under an "in <unit>s" heading."""
+    written = {scale for found, scale, _ in figures(text) if found == value}
+    return unit in written or (None in written and declares(text, unit))
+
+
+def _check_units(claim_text: str, sources: list[str], where: str) -> list[str]:
+    errors = []
+    for value, unit, dollars in figures(claim_text):
+        holding = [s for s in sources if value in numbers(s)]
+        if not holding:
+            continue  # reported as an unsupported figure
+        if unit:
+            if not any(states_unit(s, value, unit) for s in holding):
+                errors.append(f"{where}: the cited passages do not give {value} in {unit}s")
+        # Dollar amounts of a thousand or more are never per-share, so a table's scale applies.
+        elif dollars and Decimal(value) >= 1000:
+            scales = ("thousand", "million", "billion")
+            if any(declares(s, scale) for s in holding for scale in scales):
+                errors.append(f"{where}: {value} is missing its unit (thousand/million/billion)")
+    return errors
+
+
 def _check_calculation(
-    calc: Calculation, seen: dict[str, set[str]], texts: dict[str, str], where: str
+    calc: Calculation, seen: dict[str, set[str]], shown: dict[str, str], where: str
 ) -> list[str]:
     errors = []
     needed = len(calc.operands) >= 2 if calc.operation == "sum" else len(calc.operands) == 2
@@ -30,7 +73,7 @@ def _check_calculation(
             errors.append(f"{where}: unknown citation {operand.citation}")
         elif len(values) != 1 or not values <= seen[operand.citation]:
             errors.append(f"{where}: {operand.value!r} is not a figure in {operand.citation}")
-        elif calc.unit != "none" and calc.unit not in texts[operand.citation]:
+        elif calc.unit != "none" and not states_unit(shown[operand.citation], *values, calc.unit):
             errors.append(f"{where}: {operand.citation} does not state the unit {calc.unit}")
     if not errors and calc.operation in ("percent_change", "ratio"):
         divisor = calc.operands[0 if calc.operation == "percent_change" else 1]
@@ -54,14 +97,13 @@ def validate(draft: Draft, passages: dict[str, dict[str, Any]]) -> list[str]:
         return ["answerable is true but short_answer is empty"]
     shown = {label: passage(label, chunk) for label, chunk in passages.items()}
     seen = {label: numbers(text) for label, text in shown.items()}
-    texts = {label: text.lower() for label, text in shown.items()}
     errors: list[str] = []
     claims: list[Claim] = [*draft.short_answer, *draft.details]
     for number, claim in enumerate(claims, start=1):
         where = f"sentence {number}"
         cited = list(claim.citations)
         if claim.calculation:
-            errors += _check_calculation(claim.calculation, seen, texts, where)
+            errors += _check_calculation(claim.calculation, seen, shown, where)
             cited += [o.citation for o in claim.calculation.operands]
         if not claim.citations and not claim.calculation:
             errors.append(f"{where}: no citation")
@@ -69,4 +111,5 @@ def validate(draft: Draft, passages: dict[str, dict[str, Any]]) -> list[str]:
         supported = set().union(*(seen.get(c, set()) for c in cited))
         for value in sorted(numbers(claim.text) - supported):
             errors.append(f"{where}: figure {value} is not in the cited passages")
+        errors += _check_units(claim.text, [shown[c] for c in cited if c in shown], where)
     return errors

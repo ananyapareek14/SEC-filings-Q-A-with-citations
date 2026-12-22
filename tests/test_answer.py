@@ -54,6 +54,17 @@ def test_supported_claim_passes():
     assert check(claim("iPhone net sales were $209,586 million in fiscal 2025.")) == []
 
 
+def test_quoted_figures_need_the_unit_the_passage_states():
+    assert "in billions" in check(claim("iPhone net sales were $209,586 billion."))[0]
+    assert "missing its unit" in check(claim("iPhone net sales were $209,586."))[0]
+    prose = chunk(text="Operating income increased $19.1 billion. Diluted EPS was $13.64.")
+    passages = label_passages([prose])
+    good = draft(claim("It rose $19.1 billion, with EPS of $13.64."))
+    assert validate(Draft.model_validate(good), passages) == []
+    bad = draft(claim("It rose $19.1 million."))
+    assert "in millions" in validate(Draft.model_validate(bad), passages)[0]
+
+
 def test_missing_unknown_and_unsupported_are_rejected():
     assert "no citation" in check(claim("Sales grew.", citations=()))[0]
     assert "unknown citation C9" in check(claim("Sales grew.", citations=("C9",)))[0]
