@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from itertools import zip_longest
 from typing import Any
 
 from sec_qa.config import RetrieveConfig
@@ -65,6 +66,14 @@ class Retriever:
             self.cfg.mode, bool(self.scorer), filters, len(hits),
         )  # fmt: skip
         return hits
+
+    def search_groups(self, question: str, groups: list[Filters]) -> list[dict[str, Any]]:
+        """Search each filing separately so one cannot crowd out another, then interleave."""
+        if len(groups) == 1:
+            return self.search(question, groups[0])
+        keep = max(self.cfg.min_per_group, self.cfg.top_k // len(groups))
+        ranked = [self.search(question, group)[:keep] for group in groups]
+        return [hit for tier in zip_longest(*ranked) for hit in tier if hit is not None]
 
     def _first_stage(self, question: str, filters: Filters, top_k: int) -> list[dict[str, Any]]:
         mode, pool = self.cfg.mode, max(self.cfg.candidates, top_k)

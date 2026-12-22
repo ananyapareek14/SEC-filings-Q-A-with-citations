@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 import pytest
 
 from sec_qa.config import RetrieveConfig
@@ -64,7 +66,7 @@ def test_rrf_rewards_agreement_between_rankings() -> None:
 
 
 def test_retriever_validates_its_mode_and_dependencies() -> None:
-    base = dict(top_k=3, candidates=5, rrf_k=60, **RERANK_OFF)
+    base = dict(top_k=3, candidates=5, rrf_k=60, min_per_group=5, max_groups=6, **RERANK_OFF)
     with pytest.raises(ValueError):
         Retriever(RetrieveConfig(mode="nope", **base), None, None, None)  # type: ignore[arg-type]
     with pytest.raises(ValueError):
@@ -107,7 +109,7 @@ def test_retriever_fetches_a_wider_first_stage_then_reranks_to_top_k() -> None:
     hits = [chunk(str(n), "filler") for n in range(10)] + [chunk("hit", "tariffs hurt margins")]
     store = FakeStore(hits)
     cfg = RetrieveConfig(
-        mode="dense", top_k=3, candidates=5, rrf_k=60,
+        mode="dense", top_k=3, candidates=5, rrf_k=60, min_per_group=5, max_groups=6,
         rerank_model="fake", rerank_candidates=11, rerank_max_length=512, rerank_batch_size=8,
     )  # fmt: skip
     retriever = Retriever(cfg, store, FakeEmbedder(), None, FakeScorer(), True)  # type: ignore[arg-type]
@@ -118,8 +120,20 @@ def test_retriever_fetches_a_wider_first_stage_then_reranks_to_top_k() -> None:
 
 def test_rerank_model_and_scorer_must_be_given_together() -> None:
     cfg = RetrieveConfig(
-        mode="dense", top_k=3, candidates=5, rrf_k=60,
+        mode="dense", top_k=3, candidates=5, rrf_k=60, min_per_group=5, max_groups=6,
         rerank_model="fake", rerank_candidates=11, rerank_max_length=512, rerank_batch_size=8,
     )  # fmt: skip
     with pytest.raises(ValueError):
         Retriever(cfg, FakeStore([]), FakeEmbedder(), None)  # type: ignore[arg-type]
+
+
+def test_search_groups_gives_each_filing_its_share():
+    class Grouped(Retriever):
+        def __init__(self):
+            self.cfg = SimpleNamespace(top_k=10, min_per_group=2)
+
+        def search(self, question, filters):
+            return [f"{filters['ticker']}{i}" for i in range(10)]
+
+    hits = Grouped().search_groups("q", [{"ticker": "A"}, {"ticker": "B"}])
+    assert hits == ["A0", "B0", "A1", "B1", "A2", "B2", "A3", "B3", "A4", "B4"]

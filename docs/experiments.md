@@ -177,3 +177,23 @@ scratchpad, not in `eval/results/`. n = 29, so one question = 0.03 overall, 0.10
 - **Caveat:** labels were adjusted after seeing retrieval output, which can favour the methods that were
   already ranking those chunks first. All methods were re-scored with the same labels, but treat absolute
   numbers as provisional; the held-out split has not been used.
+
+## 2026-12-22: filters parsed from the question vs taken from the labels
+
+- **Change (one variable: `eval.filters_from`):** record -> question. Config `hybrid_rerank`, dev split.
+  Comparisons now search each filing separately (`retrieve.min_per_group` 5) and interleave the hits.
+- **Runs:** `record-filters`, `parsed-filters` (uncommitted working tree).
+
+| filters | n | R@1 | R@3 | R@5 | R@10 |
+|---|---|---|---|---|---|
+| record | 29 | 0.76 | 0.93 | 0.97 | 1.00 |
+| question | 31 | 0.58 | 0.87 | 0.90 | 0.94 |
+
+- **Not like for like:** the parsed run includes two comparisons the record run had to skip.
+- **Single-filing questions:** same filing as the label on all dev questions but q017, which names no
+  year; the parser asks for one, scored here as a miss. The label supplies a year the user did not.
+- **Comparisons:** q037, q038, q040 and q043 rank 2 because hits interleave with the earlier year first.
+  q041 (Microsoft vs NVIDIA) misses its labelled Item 8 pages within 5 chunks per company, although
+  `ask` answered it correctly from other pages holding the same totals.
+- **Caveat:** the parser's patterns were written after reading all the question texts, held-out ones
+  included, so held-out results will flatter it on question wording.

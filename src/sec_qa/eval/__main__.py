@@ -11,7 +11,7 @@ from pathlib import Path
 
 from sec_qa.config import DEFAULT_CONFIG, load_config
 from sec_qa.eval.runner import format_summary, run_retrieval_eval
-from sec_qa.retrieve.build import build_retriever
+from sec_qa.retrieve.build import build_retriever, load_catalog
 
 
 def main() -> None:
@@ -24,7 +24,8 @@ def main() -> None:
     logging.basicConfig(level=logging.WARNING)
     cfg = load_config(args.config)
     retriever = build_retriever(cfg)
-    print(format_summary(run_retrieval_eval(cfg, retriever, args.split, args.label)))
+    catalog = load_catalog(cfg.ingest.data_dir)
+    print(format_summary(run_retrieval_eval(cfg, retriever, args.split, args.label, catalog)))
 
 
 if __name__ == "__main__":

@@ -11,7 +11,9 @@ from typing import Any
 
 from sec_qa.config import ROOT, Config
 from sec_qa.eval.metrics import first_hit_rank, is_holdout, recall_at_k
+from sec_qa.index.store import Filters
 from sec_qa.retrieve.filters import filters_from_record
+from sec_qa.retrieve.parse_question import Filing, parse_question
 from sec_qa.retrieve.search import Retriever
 
 
@@ -31,7 +33,26 @@ def select_questions(records: list[dict], split: str, holdout_fraction: float) -
     return [r for r in records if held[r["id"]] == (split == "heldout")]
 
 
-def run_retrieval_eval(cfg: Config, retriever: Retriever, split: str, label: str) -> dict[str, Any]:
+def question_groups(
+    record: dict[str, Any], cfg: Config, catalog: list[Filing]
+) -> list[Filters] | None:
+    """Filter groups for a record, from its labels or by parsing its question."""
+    if cfg.eval.filters_from == "record":
+        filters = filters_from_record(record, cfg.companies)
+        return None if filters is None else [filters]
+    if cfg.eval.filters_from != "question":
+        raise ValueError(
+            f"eval.filters_from must be record or question, got {cfg.eval.filters_from!r}"
+        )
+    parsed = parse_question(
+        record["question"], cfg.company_aliases, catalog, cfg.retrieve.max_groups
+    )
+    return parsed.groups
+
+
+def run_retrieval_eval(
+    cfg: Config, retriever: Retriever, split: str, label: str, catalog: list[Filing]
+) -> dict[str, Any]:
     records = [
         json.loads(line)
         for line in (ROOT / cfg.eval.questions).read_text(encoding="utf-8").splitlines()
@@ -44,16 +65,19 @@ def run_retrieval_eval(cfg: Config, retriever: Retriever, split: str, label: str
         if rec["type"] == "unanswerable":
             skipped["unanswerable"] += 1  # scored by refusal accuracy, not retrieval
             continue
-        filters = filters_from_record(rec, cfg.companies)
-        if filters is None:
+        groups = question_groups(rec, cfg, catalog)
+        if groups is None:
             skipped["needs_several_filter_groups"] += 1
             continue
-        hits = retriever.search(rec["question"], filters)
+        # A question the parser cannot place retrieves nothing and counts as a miss.
+        hits = retriever.search_groups(rec["question"], groups) if groups else []
+        gold = {g["accession"] for g in rec["gold_chunks"]}
         per_question.append(
             {
                 "id": rec["id"],
                 "type": rec["type"],
-                "filters": filters,
+                "filters": groups,
+                "gold_filing_retrieved": any(h["accession_number"] in gold for h in hits),
                 "rank": first_hit_rank(hits, rec["gold_chunks"]),
                 "retrieved": [
                     {k: h[k] for k in ("chunk_id", "section", "page_start", "page_end", "score")}
@@ -77,6 +101,8 @@ def run_retrieval_eval(cfg: Config, retriever: Retriever, split: str, label: str
         "config": dataclasses.asdict(cfg),
         "n_questions": len(per_question),
         "skipped": skipped,
+        "gold_filing_coverage": sum(q["gold_filing_retrieved"] for q in per_question)
+        / max(len(per_question), 1),
         "metrics": recall_at_k(ranks, cfg.eval.ks),
         "metrics_by_type": by_type,
         "seconds_per_query": elapsed / max(len(per_question), 1),
@@ -96,6 +122,7 @@ def format_summary(result: dict[str, Any]) -> str:
         f"split={result['split']}  n={result['n_questions']}  skipped={result['skipped']}",
         "  " + "  ".join(f"{k}={v:.2f}" for k, v in result["metrics"].items()),
     ]
+    lines.append(f"  gold filing retrieved: {result['gold_filing_coverage']:.2f}")
     for t, m in result["metrics_by_type"].items():
         lines.append(
             f"  {t:9} n={m['n']:2}  "

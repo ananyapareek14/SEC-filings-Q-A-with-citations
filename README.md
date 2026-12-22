@@ -33,9 +33,10 @@ pytest -q
 ## Asking a question
 
 ```bash
-python -m sec_qa.ask "What were Apple's iPhone net sales?" --ticker AAPL --year 2025
+python -m sec_qa.ask "What were Apple's iPhone net sales in fiscal 2025?"
 ```
 
-`--form 10-Q --quarter Q1` asks about a quarterly filing. Every sentence is checked against the
+The company and fiscal year must be in the question; a quarter (or "10-Q") searches quarterly
+filings. Every sentence is checked against the
 retrieved passages (citations, figures, calculation inputs and units); an answer that fails the
 check is regenerated once and then withheld. Calculations are done in code, not by the model.

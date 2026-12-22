@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import json
+from dataclasses import fields
 
 from sec_qa.config import ROOT, Config
 from sec_qa.index.embedder import SentenceTransformerEmbedder
 from sec_qa.index.store import ChunkStore
 from sec_qa.retrieve.bm25 import BM25Index
+from sec_qa.retrieve.parse_question import Filing
 from sec_qa.retrieve.rerank import CrossEncoderScorer
 from sec_qa.retrieve.search import Retriever
 
@@ -19,6 +21,17 @@ def load_chunks(data_dir: str) -> list[dict]:
         for path in sorted(chunk_dir.glob("*.jsonl"))
         for line in path.read_text(encoding="utf-8").splitlines()
     ]
+
+
+def load_catalog(data_dir: str) -> list[Filing]:
+    """The indexed filings, read from the first chunk of each chunk file."""
+    chunk_dir = (ROOT / data_dir).parent / "chunks"
+    catalog = []
+    for path in sorted(chunk_dir.glob("*.jsonl")):
+        with path.open(encoding="utf-8") as lines:
+            first = json.loads(next(lines))
+        catalog.append(Filing(**{f.name: first[f.name] for f in fields(Filing)}))
+    return catalog
 
 
 def build_retriever(cfg: Config) -> Retriever:

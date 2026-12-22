@@ -66,6 +66,8 @@ class IndexConfig:
 class RetrieveConfig:
     mode: str
     top_k: int
+    min_per_group: int
+    max_groups: int
     candidates: int
     rrf_k: int
     rerank_model: str
@@ -78,6 +80,7 @@ class RetrieveConfig:
 class EvalConfig:
     ks: list[int]
     holdout_fraction: float
+    filters_from: str
     questions: str
     results_dir: str
 
@@ -92,6 +95,7 @@ class Config:
     retrieve: RetrieveConfig
     eval: EvalConfig
     companies: dict[str, str]
+    company_aliases: dict[str, list[str]]
 
 
 def load_config(path: Path = DEFAULT_CONFIG) -> Config:
@@ -105,6 +109,7 @@ def load_config(path: Path = DEFAULT_CONFIG) -> Config:
         retrieve=RetrieveConfig(**raw["retrieve"]),
         eval=EvalConfig(**raw["eval"]),
         companies=raw["companies"],
+        company_aliases=raw["company_aliases"],
     )
 
 

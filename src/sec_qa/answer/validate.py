@@ -110,6 +110,9 @@ def validate(draft: Draft, passages: dict[str, dict[str, Any]]) -> list[str]:
         errors += [f"{where}: unknown citation {c}" for c in claim.citations if c not in seen]
         supported = set().union(*(seen.get(c, set()) for c in cited))
         for value in sorted(numbers(claim.text) - supported):
-            errors.append(f"{where}: figure {value} is not in the cited passages")
+            errors.append(
+                f"{where}: figure {value} is not in the cited passages (if you computed it, "
+                "take it out of the sentence and fill in `calculation` instead)"
+            )
         errors += _check_units(claim.text, [shown[c] for c in cited if c in shown], where)
     return errors
