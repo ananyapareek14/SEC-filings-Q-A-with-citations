@@ -4,6 +4,13 @@ llm:
   dev_model: gemini-3.5-flash-lite
   judge_model: gemini-3.5-flash-lite
   temperature: 0.0
+  requests_per_minute: 10      # client-side limit on Gemini calls
+  max_retries: 4               # on rate-limit and server errors
+  backoff_seconds: 2.0
+  cache_dir: data/llm_cache    # identical requests are answered from disk
+
+answer:
+  max_attempts: 2              # generations per question before declining an unverifiable answer
 
 ingest:
   data_dir: data/raw

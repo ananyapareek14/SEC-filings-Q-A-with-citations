@@ -29,3 +29,13 @@ pytest -q
 - **NVIDIA's 10-K** prints its financial statements under Item 15, with Item 8 only pointing there.
   They are labelled Item 8, from the auditor's report up to the Exhibit Index.
 - **Units** stated once above several tables apply to each table that follows, until prose intervenes.
+
+## Asking a question
+
+```bash
+python -m sec_qa.ask "What were Apple's iPhone net sales?" --ticker AAPL --year 2025
+```
+
+`--form 10-Q --quarter Q1` asks about a quarterly filing. Every sentence is checked against the
+retrieved passages (citations, figures, calculation inputs and units); an answer that fails the
+check is regenerated once and then withheld. Calculations are done in code, not by the model.

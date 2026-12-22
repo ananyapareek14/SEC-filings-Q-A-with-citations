@@ -19,6 +19,15 @@ class LLMConfig:
     dev_model: str
     judge_model: str
     temperature: float
+    requests_per_minute: float
+    max_retries: int
+    backoff_seconds: float
+    cache_dir: str
+
+
+@dataclass(frozen=True)
+class AnswerConfig:
+    max_attempts: int
 
 
 @dataclass(frozen=True)
@@ -76,6 +85,7 @@ class EvalConfig:
 @dataclass(frozen=True)
 class Config:
     llm: LLMConfig
+    answer: AnswerConfig
     ingest: IngestConfig
     chunk: ChunkConfig
     index: IndexConfig
@@ -88,6 +98,7 @@ def load_config(path: Path = DEFAULT_CONFIG) -> Config:
     raw = yaml.safe_load(path.read_text(encoding="utf-8"))
     return Config(
         llm=LLMConfig(**raw["llm"]),
+        answer=AnswerConfig(**raw["answer"]),
         ingest=IngestConfig(**raw["ingest"]),
         chunk=ChunkConfig(**raw["chunk"]),
         index=IndexConfig(**raw["index"]),
