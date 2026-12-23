@@ -11,9 +11,9 @@ import sys
 import time
 from pathlib import Path
 
-from sec_qa.answer.generate import answer_question
 from sec_qa.config import ROOT, load_config
-from sec_qa.llm.client import GeminiClient
+from sec_qa.llm.client import build_llm
+from sec_qa.pipeline import answer_from_filings
 from sec_qa.retrieve.build import build_retriever, load_catalog
 from sec_qa.retrieve.parse_question import parse_question
 
@@ -32,23 +32,18 @@ def main() -> None:
     logging.getLogger("sec_qa").setLevel(logging.INFO)
 
     cfg = load_config(args.config)
-    parsed = parse_question(
-        args.question,
-        cfg.company_aliases,
-        load_catalog(cfg.ingest.data_dir),
-        cfg.retrieve.max_groups,
-    )
+    catalog = load_catalog(cfg.ingest.data_dir)
+    parsed = parse_question(args.question, cfg.company_aliases, catalog, cfg.retrieve.max_groups)
     if parsed.message:  # nothing to search, so no model or index is loaded
         print(parsed.message)
         return
 
     retriever = build_retriever(cfg)
-    llm = GeminiClient(cfg.llm, args.model or cfg.llm.answer_model)
+    llm = build_llm(cfg.llm, args.model or cfg.llm.answer_model)
     started = time.time()
-    chunks = retriever.search_groups(args.question, parsed.groups)
-    answer = answer_question(args.question, chunks, llm, cfg.answer.max_attempts)
+    answer = answer_from_filings(args.question, cfg, catalog, retriever, llm)
     print()
-    for note in parsed.notes:
+    for note in answer.notes:
         print(f"Note: {note}")
     print(f"{answer.text}\n")
     print(

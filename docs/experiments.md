@@ -2,7 +2,9 @@
 
 One variable per run. Results files live in `eval/results/` (gitignored) and record the git SHA,
 config and per-question ranks. Numbers use the **dev split only**; the held-out split is
-reserved for final reporting. Gold labels are still unreviewed drafts, so treat as provisional.
+reserved for final reporting. Gold labels were reviewed on 2026-12-21 (see "label review applied"
+below), but some were adjusted after seeing retrieval output, so treat numbers as provisional.
+Entries written before that review still describe the labels as unreviewed.
 
 ## 2026-12-21: dense-baseline
 
@@ -197,3 +199,36 @@ scratchpad, not in `eval/results/`. n = 29, so one question = 0.03 overall, 0.10
   `ask` answered it correctly from other pages holding the same totals.
 - **Caveat:** the parser's patterns were written after reading all the question texts, held-out ones
   included, so held-out results will flatter it on question wording.
+
+## 2026-12-23: first answer eval (dev split)
+
+- **Setup:** question -> answer with `configs/hybrid_rerank.yaml`, filters parsed from the question,
+  model `openai/gpt-oss-120b` on Groq (reasoning effort low, strict JSON schema), up to 2 attempts
+  per question. Uncommitted working tree.
+- **Run:** `python -m sec_qa.eval --answers --config configs/hybrid_rerank.yaml --split dev
+  --model openai/gpt-oss-120b --label hybrid-rerank-groq-fixed`
+  (file `20261223-102912_dev_answers-hybrid-rerank-groq-fixed.json`).
+- **Not the configured answer model.** `gemini-3.8-flash` stopped on its free-tier limit of 20
+  requests a day after 9 dev questions (`20261223-094448_dev_answers-hybrid-rerank.json`).
+
+| measure | value |
+|---|---|
+| answerable questions answered | 30 of 31 |
+| all gold figures present | 20 of 24 |
+| unanswerable questions declined | 5 of 5 |
+| median model time per question (rate-limit waits excluded) | 1.5 s |
+| mean tokens per question, in / out | 5065 / 243 |
+
+- **Refusal accuracy says little about the model:** only q045 reached it. The parser stopped q047-q050,
+  two of them (q048, q050) only because the question names no company or year.
+- **Figures missing:** q016 (total headcount given, U.S./international split left out), q017 (no year
+  in the question, so it asks for one), q038 (both amounts given, the 21% increase left out), q043
+  ($19.1 billion and 17% as quoted from MD&A, not the gold's computed $19,095 million).
+- **Two fixes made between the first Groq run and this one:**
+  1. The figure check now treats the Unicode hyphens U+2010/U+2011 like "-". The model writes
+     "10-K" with them, so "10" was read as an unsupported figure and q040 was withheld. q040 now
+     passes.
+  2. Groq's `json_validate_failed` (HTTP 400) is retried. It failed q014, q016 and q026 in the first
+     run; all three succeeded on the first try in this one, so the retry has not run against Groq.
+- **Not measured:** whether cited passages support the claims (LLM judge), faithfulness (RAGAS), and
+  cost in money.

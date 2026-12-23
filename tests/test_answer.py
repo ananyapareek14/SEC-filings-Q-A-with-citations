@@ -50,6 +50,10 @@ def test_numbers_skip_names():
     assert numbers(text) == {"4500", "12.5"}
 
 
+def test_numbers_skip_names_written_with_unicode_hyphens():
+    assert numbers("the 10\u2011K and a 10\u2011for\u20111 split, Q\u20101") == set()
+
+
 def test_supported_claim_passes():
     assert check(claim("iPhone net sales were $209,586 million in fiscal 2025.")) == []
 

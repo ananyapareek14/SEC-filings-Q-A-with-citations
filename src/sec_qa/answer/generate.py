@@ -26,6 +26,10 @@ class Answer:
     input_tokens: int = 0
     output_tokens: int = 0
     errors: list[str] = field(default_factory=list)  # validation problems, over all attempts
+    notes: list[str] = field(default_factory=list)  # limits of the search, shown to the user
+    retrieval_seconds: float = 0.0
+    models: list[str] = field(default_factory=list)  # model behind each attempt
+    model_seconds: float | None = 0.0  # None when a reply's duration was not recorded
 
 
 def answer_question(
@@ -40,8 +44,13 @@ def answer_question(
     for attempt in range(1, max_attempts + 1):
         reply = llm.generate(SYSTEM, prompt, Draft.model_json_schema())
         result.attempts = attempt
+        result.models.append(reply.model)
         result.input_tokens += reply.input_tokens
         result.output_tokens += reply.output_tokens
+        if reply.seconds is None or result.model_seconds is None:
+            result.model_seconds = None
+        else:
+            result.model_seconds += reply.seconds
         try:
             draft = Draft.model_validate_json(reply.text)
         except ValidationError:

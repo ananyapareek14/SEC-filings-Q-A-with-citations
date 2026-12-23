@@ -8,6 +8,10 @@ llm:
   max_retries: 4               # on rate-limit and server errors
   backoff_seconds: 2.0
   cache_dir: data/llm_cache    # identical requests are answered from disk
+  timeout_seconds: 120         # Groq requests; longer rate-limit waits are not sat out
+  fallback_model: openai/gpt-oss-120b  # when Gemini is unavailable; needs GROQ_API_KEY
+  fallback_base_url: https://api.groq.com/openai/v1
+  fallback_reasoning_effort: low
 
 answer:
   max_attempts: 2              # generations per question before declining an unverifiable answer

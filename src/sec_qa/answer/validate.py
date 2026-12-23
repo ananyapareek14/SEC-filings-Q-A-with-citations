@@ -10,7 +10,11 @@ from sec_qa.answer.models import Calculation, Claim, Draft
 from sec_qa.answer.prompt import passage
 
 # A free-standing number. Skips names such as 10-K, Item 1A, Q1, H20.
-NUMBER = re.compile(r"(?<![\w.,])(?<!\w-)\d+(?:,\d{3})*(?:\.\d+)?(?!\w|-[A-Za-z]|,\d)")
+# Models also write those names with the Unicode hyphens U+2010 and U+2011.
+HYPHEN = "[-\u2010\u2011]"
+NUMBER = re.compile(
+    rf"(?<![\w.,])(?<!\w{HYPHEN})\d+(?:,\d{{3}})*(?:\.\d+)?(?!\w|{HYPHEN}[A-Za-z]|,\d)"
+)
 
 
 # The scale word written straight after a number, as in "$19.1 billion".

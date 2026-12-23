@@ -33,6 +33,15 @@ def select_questions(records: list[dict], split: str, holdout_fraction: float) -
     return [r for r in records if held[r["id"]] == (split == "heldout")]
 
 
+def write_result(cfg: Config, result: dict[str, Any], split: str, label: str) -> str:
+    out_dir = ROOT / cfg.eval.results_dir
+    out_dir.mkdir(parents=True, exist_ok=True)
+    stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+    path = out_dir / f"{stamp}_{split}_{label}.json"
+    path.write_text(json.dumps(result, indent=2, ensure_ascii=False), encoding="utf-8")
+    return str(path)
+
+
 def question_groups(
     record: dict[str, Any], cfg: Config, catalog: list[Filing]
 ) -> list[Filters] | None:
@@ -108,12 +117,7 @@ def run_retrieval_eval(
         "seconds_per_query": elapsed / max(len(per_question), 1),
         "per_question": per_question,
     }
-    out_dir = ROOT / cfg.eval.results_dir
-    out_dir.mkdir(parents=True, exist_ok=True)
-    stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
-    path = out_dir / f"{stamp}_{split}_{label}.json"
-    path.write_text(json.dumps(result, indent=2, ensure_ascii=False), encoding="utf-8")
-    result["path"] = str(path)
+    result["path"] = write_result(cfg, result, split, label)
     return result
 
 

@@ -27,7 +27,7 @@ This is a learning project. Primary goals are to learn: (1) chunking long, struc
 - Fetching/parsing: `requests` or `httpx`, `beautifulsoup4` + `lxml` (consider `edgartools` for metadata)
 - Embeddings + vector store: a local store (Chroma or FAISS) so metadata filtering is easy to inspect
 - Retrieval: dense + BM25 hybrid is worth trying, with an optional reranker
-- Generation and LLM judge: Gemini API (`GEMINI_API_KEY`); model names in `configs/`
+- Generation and LLM judge: Gemini API (`GEMINI_API_KEY`), with Groq (`GROQ_API_KEY`) as a fallback for generation; model names in `configs/`
 - Embeddings run locally (`BAAI/bge-m3`), since 500-800 token chunks exceed 512-token models
 - Web UI: Angular (`frontend/`) over a FastAPI backend (`src/sec_qa/api/`)
 - Evaluation: `ragas`, `pytest`

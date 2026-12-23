@@ -23,6 +23,10 @@ class LLMConfig:
     max_retries: int
     backoff_seconds: float
     cache_dir: str
+    timeout_seconds: float
+    fallback_model: str  # empty = no fallback
+    fallback_base_url: str
+    fallback_reasoning_effort: str
 
 
 @dataclass(frozen=True)

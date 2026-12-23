@@ -21,6 +21,10 @@ python -m sec_qa.chunk --all     # data/chunks/, settings under `chunk` in confi
 pytest -q
 ```
 
+**Fallback model:** with `GROQ_API_KEY` in `.env`, a question Gemini cannot take (overloaded or out
+of quota) goes to Groq (`llm.fallback_model`). That sends the question and the retrieved passages
+to Groq. `--model openai/gpt-oss-120b` uses Groq only.
+
 ## Decisions that affect citations
 
 - **Amendments** (10-K/A, 10-Q/A) are ignored. The original filing is used.
