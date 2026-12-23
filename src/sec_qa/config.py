@@ -87,6 +87,9 @@ class EvalConfig:
     filters_from: str
     questions: str
     results_dir: str
+    spot_check_fraction: float
+    planted_citations: int
+    judge_seed: int
 
 
 @dataclass(frozen=True)

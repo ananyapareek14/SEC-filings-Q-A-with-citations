@@ -232,3 +232,48 @@ scratchpad, not in `eval/results/`. n = 29, so one question = 0.03 overall, 0.10
      run; all three succeeded on the first try in this one, so the retry has not run against Groq.
 - **Not measured:** whether cited passages support the claims (LLM judge), faithfulness (RAGAS), and
   cost in money.
+
+## 2026-12-23: first citation accuracy run (LLM judge, dev split)
+
+- **Setup:** `gemini-3.5-flash-lite` judges each sentence against only the passages it cites, giving
+  one verdict per citation (supports / partial / no) and whether the passages together support the
+  sentence. No Groq fallback, so the answer model never grades itself. Answers are the
+  `openai/gpt-oss-120b` run above, replayed from cache to record claims (same scores).
+- **Run:** `python -m sec_qa.eval --config configs/hybrid_rerank.yaml --judge
+  eval/results/20261223-103843_dev_answers-hybrid-rerank-groq-claims.json`
+  (file `20261223-104858_dev_judge-hybrid-rerank-groq-claims.json`; uncommitted working tree).
+
+| measure | value |
+|---|---|
+| sentences supported by their citations together | 81 of 82 (0.99) |
+| citations that support the sentence alone | 89 of 114 (0.78) |
+| citations that support part of it | 22 of 114 (0.19) |
+| citations that support none of it | 3 of 114 (0.03) |
+| planted wrong citations rejected | 10 of 10 |
+
+- **Not yet calibrated:** the 23-citation spot-check sheet has not been filled in, so judge/human
+  agreement is unknown.
+- **Planted citations are an easy test:** they come from another filing. They show the judge does not
+  approve everything, not that it catches a near miss from the same filing.
+- **Over-citing:** the three "no" verdicts are in q024, where sentences cite 3-5 similar risk
+  passages and one of them does not state the outcome claimed.
+- **Unsupported sentence:** q018 sentence 5 says single sourcing "can exacerbate" disruption effects,
+  citing a passage that does not say so.
+- **Judge behaviour:** it sometimes omits a passage when several are cited; it is then asked once
+  more with the passage IDs listed.
+
+## 2026-12-23: judge spot-check (calibration)
+
+- **Human check:** all 23 sampled citations labelled by hand, without the judge's verdicts.
+- **Agreement:** exact verdict 21 of 23 (0.91); supports-something versus none 23 of 23.
+- **Disagreements:** two (q038, q024), both judge "partial" and human "supports", so on these the judge
+  was the stricter of the two.
+- **Limit:** the sample has no "no" from either side, so agreement on rejecting a citation is untested.
+
+## 2026-12-23: calculation inputs must run from earlier to later
+
+- **Bug:** q037 listed the 2025 figure before the 2024 one and showed the difference as -12,989.
+- **Fix:** validation rejects `difference` and `percent_change` inputs whose table columns are dated in
+  reverse order, and the draft is regenerated. Prose and undated columns are not checked.
+- **Metrics:** unit tests only; the answer eval has not been re-run.
+

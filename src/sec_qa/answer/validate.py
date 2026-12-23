@@ -64,6 +64,38 @@ def _check_units(claim_text: str, sources: list[str], where: str) -> list[str]:
     return errors
 
 
+YEAR = re.compile(r"\b20\d{2}\b")
+ORDERED = ("difference", "percent_change")  # both take [earlier, later]
+
+
+def column_year(text: str, value: str) -> int | None:
+    """The one year heading the table columns that hold `value`, if there is exactly one."""
+    years: set[str] = set()
+    header: list[str] = []
+    previous: list[str] = []
+    for line in text.splitlines():
+        if not line.startswith("|"):
+            header, previous = [], []
+            continue
+        cells = [cell.strip() for cell in line.strip("|").split("|")]
+        if all(cell == "---" for cell in cells):
+            header = previous
+        for heading, cell in zip(header, cells, strict=False):
+            if numbers(cell) == {value}:
+                years.update(YEAR.findall(heading))
+        previous = cells
+    return int(years.pop()) if len(years) == 1 else None
+
+
+def _check_order(calc: Calculation, shown: dict[str, str], where: str) -> list[str]:
+    """Reversed inputs flip the sign of the result. Only tables with dated columns are checked."""
+    first, second = (column_year(shown[o.citation], *numbers(o.value)) for o in calc.operands)
+    if first is None or second is None or first <= second:
+        return []
+    inputs = ", ".join(o.value for o in calc.operands)
+    return [f"{where}: list the earlier figure first for {calc.operation}, not {inputs}"]
+
+
 def _check_calculation(
     calc: Calculation, seen: dict[str, set[str]], shown: dict[str, str], where: str
 ) -> list[str]:
@@ -83,6 +115,8 @@ def _check_calculation(
         divisor = calc.operands[0 if calc.operation == "percent_change" else 1]
         if to_decimal(divisor.value) == 0:
             errors.append(f"{where}: cannot divide by zero")
+    if not errors and calc.operation in ORDERED:
+        errors += _check_order(calc, shown, where)
     return errors
 
 

@@ -10,7 +10,7 @@ from pydantic import ValidationError
 
 from sec_qa.answer.models import Draft
 from sec_qa.answer.prompt import SYSTEM, build_prompt, label_passages
-from sec_qa.answer.render import REFUSAL, UNVERIFIED, render
+from sec_qa.answer.render import REFUSAL, UNVERIFIED, claim_records, render
 from sec_qa.answer.validate import validate
 from sec_qa.llm.client import LLM
 
@@ -22,6 +22,7 @@ class Answer:
     status: str  # answered | not_in_filings | unverified
     text: str
     cited_chunk_ids: list[str] = field(default_factory=list)
+    claims: list[dict[str, Any]] = field(default_factory=list)  # sentence and its chunks
     attempts: int = 0
     input_tokens: int = 0
     output_tokens: int = 0
@@ -63,6 +64,7 @@ def answer_question(
                 else:
                     result.status = "answered"
                     result.text, result.cited_chunk_ids = render(draft, passages)
+                    result.claims = claim_records(draft, passages)
                 return result
         log.warning("attempt %d rejected: %s", attempt, "; ".join(problems))
         result.errors += problems

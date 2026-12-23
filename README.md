@@ -25,6 +25,18 @@ pytest -q
 of quota) goes to Groq (`llm.fallback_model`). That sends the question and the retrieved passages
 to Groq. `--model openai/gpt-oss-120b` uses Groq only.
 
+## Evaluation
+
+```bash
+python -m sec_qa.eval --config configs/hybrid_rerank.yaml             # retrieval
+python -m sec_qa.eval --config configs/hybrid_rerank.yaml --answers   # generated answers
+python -m sec_qa.eval --judge eval/results/<answers file>.json        # citation accuracy
+python -m sec_qa.eval --agreement eval/results/<judge file>.json      # judge vs your spot-check
+```
+
+The judge writes `<judge file>.spotcheck.md` next to its results. Fill in the `verdict:` lines,
+then run `--agreement`.
+
 ## Decisions that affect citations
 
 - **Amendments** (10-K/A, 10-Q/A) are ignored. The original filing is used.

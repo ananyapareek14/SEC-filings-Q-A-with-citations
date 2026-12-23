@@ -1,5 +1,7 @@
 import json
 
+import pytest
+
 from sec_qa.answer.citations import format_citation
 from sec_qa.answer.generate import answer_question
 from sec_qa.answer.models import Draft
@@ -118,3 +120,17 @@ def test_declines_when_model_or_retrieval_finds_nothing():
 def test_quarterly_citation():
     quarterly = {**chunk(), "form_type": "10-Q", "fiscal_period": "Q1", "page_end": 24}
     assert format_citation(quarterly) == "[Apple Inc., 10-Q Q1 FY2025, Item 7. MD&A, pp. 23-24]"
+
+
+@pytest.mark.parametrize("operation", ["difference", "percent_change"])
+def test_calculation_inputs_must_run_from_earlier_to_later(operation):
+    table = "Net sales (in millions)\n|  | 2025 | 2024 |\n| --- | --- | --- |\n"
+    passages = label_passages([chunk(text=table + "| Services | 109,158 | 96,169 |")])
+
+    def errors(*values):
+        pairs = [(v, "C1") for v in values]
+        sentence = claim("Services changed.", calculation=calc(operation, *pairs))
+        return validate(Draft.model_validate(draft(sentence)), passages)
+
+    assert errors("96,169", "109,158") == []
+    assert "earlier figure first" in errors("109,158", "96,169")[0]

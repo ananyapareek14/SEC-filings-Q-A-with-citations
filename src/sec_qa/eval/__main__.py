@@ -1,6 +1,8 @@
 """`python -m sec_qa.eval --config configs/baseline.yaml` runs the retrieval eval.
 
 `--answers` runs question -> answer instead, which calls Gemini.
+`--judge ANSWERS.json` scores the citations in such a run with the judge model.
+`--agreement JUDGE.json` compares the judge with a filled-in spot-check sheet.
 
 Defaults to the dev split. The held-out split is for final reporting only (--split heldout).
 """
@@ -8,16 +10,18 @@ Defaults to the dev split. The held-out split is for final reporting only (--spl
 from __future__ import annotations
 
 import argparse
+import json
 import logging
 from functools import partial
 from pathlib import Path
 
 from sec_qa.config import DEFAULT_CONFIG, load_config
 from sec_qa.eval.answers import format_answer_summary, run_answer_eval
+from sec_qa.eval.judge import agreement, read_sheet, run_judge_eval
 from sec_qa.eval.runner import format_summary, run_retrieval_eval
-from sec_qa.llm.client import build_llm
+from sec_qa.llm.client import GeminiClient, build_llm
 from sec_qa.pipeline import answer_from_filings
-from sec_qa.retrieve.build import build_retriever, load_catalog
+from sec_qa.retrieve.build import build_retriever, load_catalog, load_chunks
 
 
 def main() -> None:
@@ -26,11 +30,31 @@ def main() -> None:
     parser.add_argument("--split", choices=["dev", "heldout", "all"], default="dev")
     parser.add_argument("--label", default="baseline", help="short name for the results file")
     parser.add_argument("--answers", action="store_true", help="evaluate generated answers")
-    parser.add_argument("--model", help="with --answers: overrides llm.answer_model")
+    parser.add_argument("--model", help="overrides the answer or judge model")
+    parser.add_argument("--judge", type=Path, help="answer results file to judge")
+    parser.add_argument("--agreement", type=Path, help="judge results file with a filled-in sheet")
     args = parser.parse_args()
 
     logging.basicConfig(level=logging.WARNING)
     cfg = load_config(args.config)
+    if args.agreement:
+        judged = json.loads(args.agreement.read_text(encoding="utf-8"))["judged"]
+        sheet = args.agreement.with_suffix(".spotcheck.md").read_text(encoding="utf-8")
+        print(json.dumps(agreement(judged, read_sheet(sheet)), indent=2))
+        return
+    if args.judge:
+        model = args.model or cfg.llm.judge_model
+        chunks = {c["chunk_id"]: c for c in load_chunks(cfg.ingest.data_dir)}
+        # No fallback: it would let the answer model grade its own citations.
+        llm = GeminiClient(cfg.llm, model)
+        result = run_judge_eval(cfg, args.judge, chunks, llm, model)
+        for name, value in result["metrics"].items():
+            shown = f"{value:.2f}" if isinstance(value, float) else value
+            print(f"  {name:20} {shown}")
+        print(f"errors: {len(result['errors'])}")
+        print(f"written to {result['path']}")
+        print(f"spot-check sheet: {result.get('sheet', 'not written: the run is incomplete')}")
+        return
     retriever = build_retriever(cfg)
     catalog = load_catalog(cfg.ingest.data_dir)
     if args.answers:

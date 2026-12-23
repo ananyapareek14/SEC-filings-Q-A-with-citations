@@ -70,3 +70,6 @@ eval:
   holdout_fraction: 0.2        # held-out questions are only scored with --split heldout
   questions: eval/questions.jsonl
   results_dir: eval/results
+  spot_check_fraction: 0.2     # share of judged citations to check by hand
+  planted_citations: 10        # wrong citations the judge should reject
+  judge_seed: 0                # picks the planted and spot-checked citations

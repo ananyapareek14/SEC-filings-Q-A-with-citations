@@ -30,6 +30,21 @@ def compute(calc: Calculation) -> str:
     return f"{change.quantize(cents, ROUND_HALF_UP)}% (2 decimals)"
 
 
+def claim_records(draft: Draft, passages: dict[str, dict[str, Any]]) -> list[dict[str, Any]]:
+    """Each sentence as shown, with the chunks it cites (calculation inputs included)."""
+    records = []
+    for claim in [*draft.short_answer, *draft.details]:
+        text, labels = claim.text, list(claim.citations)
+        if calc := claim.calculation:
+            inputs = ", ".join(o.value for o in calc.operands)
+            name = calc.operation.replace("_", " ")
+            text += f" (computed: {name} of {inputs} = {compute(calc)})"
+            labels += [o.citation for o in calc.operands]
+        ids = list(dict.fromkeys(passages[label]["chunk_id"] for label in labels))
+        records.append({"text": text, "chunk_ids": ids})
+    return records
+
+
 def render(draft: Draft, passages: dict[str, dict[str, Any]]) -> tuple[str, list[str]]:
     """(answer text, chunk ids cited). Passages with the same citation share one number."""
     numbers: dict[str, int] = {}  # citation string -> marker
