@@ -11,7 +11,7 @@ from pydantic import ValidationError
 from sec_qa.answer.models import Draft
 from sec_qa.answer.prompt import SYSTEM, build_prompt, label_passages
 from sec_qa.answer.render import REFUSAL, UNVERIFIED, claim_records, render
-from sec_qa.answer.validate import validate
+from sec_qa.answer.validate import order_operands, validate
 from sec_qa.llm.client import LLM
 
 log = logging.getLogger(__name__)
@@ -22,6 +22,7 @@ class Answer:
     status: str  # answered | not_in_filings | unverified
     text: str
     cited_chunk_ids: list[str] = field(default_factory=list)
+    retrieved_chunk_ids: list[str] = field(default_factory=list)  # all shown to the model
     claims: list[dict[str, Any]] = field(default_factory=list)  # sentence and its chunks
     attempts: int = 0
     input_tokens: int = 0
@@ -41,6 +42,7 @@ def answer_question(
     passages = label_passages(chunks)
     base = build_prompt(question, passages)
     result = Answer("unverified", UNVERIFIED)
+    result.retrieved_chunk_ids = [chunk["chunk_id"] for chunk in chunks]
     prompt = base
     for attempt in range(1, max_attempts + 1):
         reply = llm.generate(SYSTEM, prompt, Draft.model_json_schema())
@@ -57,6 +59,7 @@ def answer_question(
         except ValidationError:
             problems = ["the reply was not valid JSON in the required format"]
         else:
+            order_operands(draft, passages)
             problems = validate(draft, passages)
             if not problems:
                 if not draft.answerable:

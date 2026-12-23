@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import logging
 import re
 from decimal import Decimal
 from typing import Any
 
 from sec_qa.answer.models import Calculation, Claim, Draft
 from sec_qa.answer.prompt import passage
+
+log = logging.getLogger(__name__)
 
 # A free-standing number. Skips names such as 10-K, Item 1A, Q1, H20.
 # Models also write those names with the Unicode hyphens U+2010 and U+2011.
@@ -87,15 +90,6 @@ def column_year(text: str, value: str) -> int | None:
     return int(years.pop()) if len(years) == 1 else None
 
 
-def _check_order(calc: Calculation, shown: dict[str, str], where: str) -> list[str]:
-    """Reversed inputs flip the sign of the result. Only tables with dated columns are checked."""
-    first, second = (column_year(shown[o.citation], *numbers(o.value)) for o in calc.operands)
-    if first is None or second is None or first <= second:
-        return []
-    inputs = ", ".join(o.value for o in calc.operands)
-    return [f"{where}: list the earlier figure first for {calc.operation}, not {inputs}"]
-
-
 def _check_calculation(
     calc: Calculation, seen: dict[str, set[str]], shown: dict[str, str], where: str
 ) -> list[str]:
@@ -115,8 +109,6 @@ def _check_calculation(
         divisor = calc.operands[0 if calc.operation == "percent_change" else 1]
         if to_decimal(divisor.value) == 0:
             errors.append(f"{where}: cannot divide by zero")
-    if not errors and calc.operation in ORDERED:
-        errors += _check_order(calc, shown, where)
     return errors
 
 
@@ -154,3 +146,22 @@ def validate(draft: Draft, passages: dict[str, dict[str, Any]]) -> list[str]:
             )
         errors += _check_units(claim.text, [shown[c] for c in cited if c in shown], where)
     return errors
+
+
+def order_operands(draft: Draft, passages: dict[str, dict[str, Any]]) -> None:
+    """Put reversed difference and percent_change inputs in [earlier, later] order, in place.
+
+    Reversed inputs flip the sign of the result. Only tables with dated columns say which is which.
+    """
+    for claim in [*draft.short_answer, *draft.details]:
+        calc = claim.calculation
+        if not calc or calc.operation not in ORDERED or len(calc.operands) != 2:
+            continue
+        years = []
+        for operand in calc.operands:
+            chunk, values = passages.get(operand.citation), numbers(operand.value)
+            known = chunk is not None and len(values) == 1
+            years.append(column_year(chunk["text"], *values) if known else None)
+        if None not in years and years[0] > years[1]:
+            log.info("reordering %s inputs to run from %s to %s", calc.operation, *years[::-1])
+            calc.operands.reverse()

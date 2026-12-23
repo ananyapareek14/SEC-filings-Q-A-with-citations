@@ -273,7 +273,34 @@ scratchpad, not in `eval/results/`. n = 29, so one question = 0.03 overall, 0.10
 ## 2026-12-23: calculation inputs must run from earlier to later
 
 - **Bug:** q037 listed the 2025 figure before the 2024 one and showed the difference as -12,989.
-- **Fix:** validation rejects `difference` and `percent_change` inputs whose table columns are dated in
-  reverse order, and the draft is regenerated. Prose and undated columns are not checked.
-- **Metrics:** unit tests only; the answer eval has not been re-run.
+- **First try:** rejecting reversed inputs. In the eval the model repeated the same order on both
+  attempts, so q037 went from answered to unverified.
+- **Fix:** `difference` and `percent_change` inputs whose table columns are dated in reverse order are
+  swapped before validation. Prose and undated columns are left as the model gave them.
 
+
+## 2026-12-23: first RAGAS faithfulness run (dev split)
+
+- **Setup:** RAGAS 0.4 `Faithfulness`, judged by `gemini-3.5-flash-lite` through our cached client.
+  Context is every passage the answer model was shown, not only the cited ones. Declined questions
+  are not scored.
+- **Run:** answers `20261223-195021_dev_answers-hybrid-rerank-groq-order.json` (`openai/gpt-oss-120b`),
+  results `20261223-195937_dev_faithfulness-hybrid-rerank-groq-order.json`; uncommitted working tree.
+
+| measure | value |
+|---|---|
+| mean faithfulness over 30 answers | 0.97 |
+| answers with every statement supported | 26 of 30 |
+| unsupported statements | 6 of 142 |
+
+- **Outside knowledge (q040):** the answer attributes a share-count change to a "stock split". No
+  retrieved passage mentions a split, so this breaks the no-memory rule. Validation checks figures
+  and citations, not non-numeric facts, and the citation judge counted 81 of 82 sentences supported in
+  the previous run of these answers.
+- **Likely false negatives (q026):** two verdicts apply "primarily" to each cause separately, while
+  the passage says "due primarily to" the whole list.
+- **Smaller additions:** q024 adds "loss of customer trust"; q027 calls a provision "partially
+  offsetting" the margin increase, wording the passages do not use.
+- **Not calibrated:** these verdicts have not been checked by hand beyond the notes above.
+- **Operand ordering:** the answer run behind this matches the previous one on answered, unverified
+  and gold-figure rates; q037 now shows +12,989.

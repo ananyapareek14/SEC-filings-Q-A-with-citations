@@ -32,7 +32,10 @@ python -m sec_qa.eval --config configs/hybrid_rerank.yaml             # retrieva
 python -m sec_qa.eval --config configs/hybrid_rerank.yaml --answers   # generated answers
 python -m sec_qa.eval --judge eval/results/<answers file>.json        # citation accuracy
 python -m sec_qa.eval --agreement eval/results/<judge file>.json      # judge vs your spot-check
+python -m sec_qa.eval --faithfulness eval/results/<answers file>.json # RAGAS faithfulness
 ```
+
+Faithfulness needs RAGAS: `pip install -e ".[eval]"`.
 
 The judge writes `<judge file>.spotcheck.md` next to its results. Fill in the `verdict:` lines,
 then run `--agreement`.

@@ -115,6 +115,7 @@ def run_answer_eval(
             "elapsed": time.time() - started,
             "errors": answer.errors,
             "cited_chunk_ids": answer.cited_chunk_ids,
+            "retrieved_chunk_ids": answer.retrieved_chunk_ids,
             "answer": answer.text,
             "claims": answer.claims,
         }

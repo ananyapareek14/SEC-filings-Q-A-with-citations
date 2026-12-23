@@ -2,6 +2,7 @@
 
 `--answers` runs question -> answer instead, which calls Gemini.
 `--judge ANSWERS.json` scores the citations in such a run with the judge model.
+`--faithfulness ANSWERS.json` scores the answers in such a run with RAGAS.
 `--agreement JUDGE.json` compares the judge with a filled-in spot-check sheet.
 
 Defaults to the dev split. The held-out split is for final reporting only (--split heldout).
@@ -15,7 +16,7 @@ import logging
 from functools import partial
 from pathlib import Path
 
-from sec_qa.config import DEFAULT_CONFIG, load_config
+from sec_qa.config import DEFAULT_CONFIG, ROOT, load_config
 from sec_qa.eval.answers import format_answer_summary, run_answer_eval
 from sec_qa.eval.judge import agreement, read_sheet, run_judge_eval
 from sec_qa.eval.runner import format_summary, run_retrieval_eval
@@ -32,6 +33,7 @@ def main() -> None:
     parser.add_argument("--answers", action="store_true", help="evaluate generated answers")
     parser.add_argument("--model", help="overrides the answer or judge model")
     parser.add_argument("--judge", type=Path, help="answer results file to judge")
+    parser.add_argument("--faithfulness", type=Path, help="answer results file to score")
     parser.add_argument("--agreement", type=Path, help="judge results file with a filled-in sheet")
     args = parser.parse_args()
 
@@ -41,6 +43,22 @@ def main() -> None:
         judged = json.loads(args.agreement.read_text(encoding="utf-8"))["judged"]
         sheet = args.agreement.with_suffix(".spotcheck.md").read_text(encoding="utf-8")
         print(json.dumps(agreement(judged, read_sheet(sheet)), indent=2))
+        return
+    if args.faithfulness:
+        # Imported here because RAGAS is an optional, heavy dependency.
+        from sec_qa.eval.faithfulness import run_faithfulness_eval
+
+        model = args.model or cfg.llm.judge_model
+        chunks = {c["chunk_id"]: c for c in load_chunks(cfg.ingest.data_dir)}
+        lines = (ROOT / cfg.eval.questions).read_text(encoding="utf-8").splitlines()
+        questions = {r["id"]: r["question"] for r in map(json.loads, lines)}
+        llm = GeminiClient(cfg.llm, model)
+        result = run_faithfulness_eval(cfg, args.faithfulness, questions, chunks, llm, model)
+        for name, value in result["metrics"].items():
+            shown = f"{value:.2f}" if isinstance(value, float) else value
+            print(f"  {name:24} {shown}")
+        print(f"errors: {len(result['errors'])}")
+        print(f"written to {result['path']}")
         return
     if args.judge:
         model = args.model or cfg.llm.judge_model

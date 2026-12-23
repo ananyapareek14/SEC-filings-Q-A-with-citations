@@ -122,15 +122,15 @@ def test_quarterly_citation():
     assert format_citation(quarterly) == "[Apple Inc., 10-Q Q1 FY2025, Item 7. MD&A, pp. 23-24]"
 
 
-@pytest.mark.parametrize("operation", ["difference", "percent_change"])
-def test_calculation_inputs_must_run_from_earlier_to_later(operation):
+@pytest.mark.parametrize(
+    ("operation", "result"), [("difference", "= 12,989 million"), ("percent_change", "= 13.51%")]
+)
+def test_reversed_calculation_inputs_are_put_in_year_order(operation, result):
     table = "Net sales (in millions)\n|  | 2025 | 2024 |\n| --- | --- | --- |\n"
-    passages = label_passages([chunk(text=table + "| Services | 109,158 | 96,169 |")])
-
-    def errors(*values):
+    services = chunk(text=table + "| Services | 109,158 | 96,169 |")
+    for values in (("96,169", "109,158"), ("109,158", "96,169")):
         pairs = [(v, "C1") for v in values]
         sentence = claim("Services changed.", calculation=calc(operation, *pairs))
-        return validate(Draft.model_validate(draft(sentence)), passages)
-
-    assert errors("96,169", "109,158") == []
-    assert "earlier figure first" in errors("109,158", "96,169")[0]
+        answer = answer_question("Change?", [services], FakeLLM(draft(sentence)), max_attempts=1)
+        assert result in answer.text
+        assert answer.retrieved_chunk_ids == ["acc-1"]
