@@ -304,3 +304,27 @@ scratchpad, not in `eval/results/`. n = 29, so one question = 0.03 overall, 0.10
 - **Not calibrated:** these verdicts have not been checked by hand beyond the notes above.
 - **Operand ordering:** the answer run behind this matches the previous one on answered, unverified
   and gold-figure rates; q037 now shows +12,989.
+
+## 2026-12-24: prompt rule against unstated causes (tried, not kept)
+
+- **Change:** "Give a cause or explanation only if a passage states it; otherwise leave it out."
+- **Status:** Groq's daily token limit stopped the run after 13 questions; q040 was not reached.
+- **So far:** q012 went from answered to unverified (a repeated figure without its unit).
+  Faithfulness was 1.00 on 11 answers, not comparable with 0.97 on 30.
+- **Rejected wording:** "...report the figures and say that the passages do not give the reason."
+  q001, q004 and q008 went unverified with it, all for a repeated figure without its unit.
+
+### Rerun later the same day: 35 of 36 questions
+
+| measure (dev) | original prompt | with the rule |
+|---|---|---|
+| answered | 0.97 | 0.87 |
+| unverified | 0.00 | 0.10 |
+| all gold figures present | 0.83 | 0.70 |
+| faithfulness | 0.97 (30 answers) | 0.97 (26 answers) |
+
+- **Newly unverified:** q012, q041, q043 (units, or a computed figure written into the sentence).
+- **q040:** "stock split" is gone, but the answer writes "2,494 shares" where the filing means millions,
+  and still offers the share count as the reason.
+- **Caveat:** any prompt change draws new answers, so part of the difference may be chance.
+- **Recommendation:** do not keep the rule.
