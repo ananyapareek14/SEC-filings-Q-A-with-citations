@@ -50,6 +50,43 @@ def states_unit(text: str, value: str, unit: str) -> bool:
     return unit in written or (None in written and declares(text, unit))
 
 
+# A share count has "shares" closely after it, or leading up to it as in "shares of 2,494".
+SHARES_AFTER = re.compile(rf"\s+(?:(?:[\w,]|{HYPHEN})+\s+){{0,3}}?shares\b", re.IGNORECASE)
+SHARES_BEFORE = re.compile(
+    r"\bshares\b[^.;$]{0,60}?(?:\b(?:of|was|were|to|from|at|totall?ed)|:)\s+$", re.IGNORECASE
+)
+FULL_COUNT = 1_000_000  # a number this large is already written out, not scaled
+
+
+def unscaled_share_counts(text: str) -> list[str]:
+    """Share counts written without thousand, million or billion."""
+    found = []
+    for match in NUMBER.finditer(text):
+        value, before = match.group(), text[: match.start()]
+        if YEAR.fullmatch(value) or before.rstrip(" (").endswith("$"):
+            continue
+        if SCALE.match(text, match.end()) or text[match.end() :].lstrip().startswith("%"):
+            continue
+        if Decimal(value.replace(",", "")) >= FULL_COUNT:
+            continue
+        if SHARES_AFTER.match(text, match.end()) or SHARES_BEFORE.search(before):
+            found.append(value.replace(",", ""))
+    return found
+
+
+def _check_share_units(claim_text: str, sources: list[str], where: str) -> list[str]:
+    errors = []
+    for value in unscaled_share_counts(claim_text):
+        for source in (s for s in sources if value in numbers(s)):
+            written = any(found == value and unit for found, unit, _ in figures(source))
+            if written or any(declares(source, s) for s in ("thousand", "million", "billion")):
+                errors.append(
+                    f"{where}: share count {value} is missing its unit (thousand/million/billion)"
+                )
+                break
+    return errors
+
+
 def _check_units(claim_text: str, sources: list[str], where: str) -> list[str]:
     errors = []
     for value, unit, dollars in figures(claim_text):
@@ -144,7 +181,9 @@ def validate(draft: Draft, passages: dict[str, dict[str, Any]]) -> list[str]:
                 f"{where}: figure {value} is not in the cited passages (if you computed it, "
                 "take it out of the sentence and fill in `calculation` instead)"
             )
-        errors += _check_units(claim.text, [shown[c] for c in cited if c in shown], where)
+        sources = [shown[c] for c in cited if c in shown]
+        errors += _check_units(claim.text, sources, where)
+        errors += _check_share_units(claim.text, sources, where)
     return errors
 
 

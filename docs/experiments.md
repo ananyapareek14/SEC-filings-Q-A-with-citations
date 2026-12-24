@@ -328,3 +328,15 @@ scratchpad, not in `eval/results/`. n = 29, so one question = 0.03 overall, 0.10
   and still offers the share count as the reason.
 - **Caveat:** any prompt change draws new answers, so part of the difference may be chance.
 - **Recommendation:** do not keep the rule.
+
+## 2026-12-24: share counts must carry their scale
+
+- **Change:** validation rejects a share count written without thousand, million or billion when its
+  cited passage states a scale. Counts of 1,000,000 or more are treated as written out.
+- **Stored answers:** of 364 sentences from earlier runs, 4 are flagged, all the q040 "2,494 shares"
+  sentence.
+- **Answer eval (dev, original prompt):** q040 goes from answered to unverified, because both attempts
+  left a share count without its scale. Answered 0.97 to 0.94, all gold figures present 0.83 to 0.79.
+  No other question changed status.
+- **Not covered:** a wrong scale. Apple states share counts in thousands under headings that also say
+  "in millions", so "million" on an Apple share count would pass.

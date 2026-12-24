@@ -134,3 +134,28 @@ def test_reversed_calculation_inputs_are_put_in_year_order(operation, result):
         answer = answer_question("Change?", [services], FakeLLM(draft(sentence)), max_attempts=1)
         assert result in answer.text
         assert answer.retrieved_chunk_ids == ["acc-1"]
+
+
+@pytest.mark.parametrize(
+    "sentence",
+    [
+        "The filing reports 2,494 shares.",
+        "Diluted weighted\u2011average shares of 2,494 were used.",
+        "There were 2,494 diluted weighted-average shares.",
+        "Diluted shares increased from 2,494 to 24,940.",
+    ],
+)
+def test_share_counts_need_the_scale_of_their_table(sentence):
+    table = "(In millions, except per share data)\n| Diluted shares | 24,940 | 2,494 |"
+    passages = label_passages([chunk(text=table)])
+    errors = validate(Draft.model_validate(draft(claim(sentence))), passages)
+    assert "share count 2494 is missing its unit" in " ".join(errors)
+    scaled = sentence.replace("2,494", "2,494 million").replace("24,940", "24,940 million")
+    assert validate(Draft.model_validate(draft(claim(scaled))), passages) == []
+
+
+def test_share_counts_written_out_in_the_passage_need_no_scale():
+    text = "As of June 30, 115,000 shares were held by the trustee."
+    passages = label_passages([chunk(text=text)])
+    sentence = claim("The trustee held 115,000 shares.")
+    assert validate(Draft.model_validate(draft(sentence)), passages) == []
